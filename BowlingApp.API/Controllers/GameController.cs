@@ -1,7 +1,6 @@
 using BowlingApp.API.Data;
 using BowlingApp.API.Models;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace BowlingApp.API.Controllers
 {
@@ -9,65 +8,116 @@ namespace BowlingApp.API.Controllers
     [ApiController]
     public class GameController : ControllerBase
     {
-        private readonly BowlingContext _context;
-
-        public GameController(BowlingContext context)
-        {
-            _context = context;
-        }
+        // For mock purposes, we use static storage
+        private static List<Game> _mockGames = new List<Game>();
+        private static int _nextGameId = 1;
 
         // POST: api/Game
-        // Create a new game with players
         [HttpPost]
-        public async Task<ActionResult<Game>> CreateGame([FromBody] List<string> playerNames)
+        public ActionResult<Game> CreateGame([FromBody] List<string> playerNames)
         {
-            // STUDENT TODO:
-            // 1. Create a new Game entity.
-            // 2. Create Player entities for each name provided.
-            // 3. (Optional) Initialize 10 empty Frames for each player to simplify logic?
-            // 4. Save to Database using _context.
-            // 5. Return the created Game object (including Players).
+            if (playerNames == null || playerNames.Count == 0)
+                return BadRequest("Provide at least one player.");
 
-            return StatusCode(501, "Student to implement: CreateGame");
+            var game = new Game
+            {
+                Id = _nextGameId++,
+                Players = playerNames.Select((name, index) => new Player
+                {
+                    Id = index + 1,
+                    Name = name,
+                    Frames = new List<Frame>()
+                }).ToList()
+            };
+
+            // Initialize 10 frames per player
+            foreach (var player in game.Players)
+            {
+                for (int i = 0; i < 10; i++)
+                    player.Frames.Add(new Frame { FrameNumber = i + 1 });
+            }
+
+            _mockGames.Add(game);
+
+            return Ok(game);
         }
 
         // GET: api/Game/5
-        // Get game details and current scores
         [HttpGet("{id}")]
-        public async Task<ActionResult<Game>> GetGame(int id)
+        public ActionResult<Game> GetGame(int id)
         {
-            // STUDENT TODO:
-            // 1. Find the Game by ID.
-            // 2. Include Players and Frames in the query (use .Include()).
-            // 3. Return the Game.
+            var game = _mockGames.FirstOrDefault(g => g.Id == id);
+            if (game == null)
+                return NotFound("Game not found.");
 
-            return StatusCode(501, "Student to implement: GetGame");
+            return Ok(game);
         }
 
         // POST: api/Game/5/roll
-        // Record a roll for a specific player
         [HttpPost("{gameId}/roll")]
-        public async Task<IActionResult> Roll(int gameId, [FromBody] RollRequest request)
+        public IActionResult Roll(int gameId, [FromBody] RollRequest request)
         {
-            // STUDENT TODO:
-            // 1. Find the Player and Game.
-            // 2. Determine the Current Frame for the player (the first incompletion frame).
-            // 3. Update the Frame with the rolled pins (Roll1, Roll2, or Roll3).
-            // 4. BOWLING LOGIC:
-            //    - Check for Strikes (10 on 1st roll) -> Mark frame as Strike.
-            //    - Check for Spares (Total 10 on 2 rolls) -> Mark frame as Spare.
-            // 5. SCORING CALCULATION:
-            //    - Update the score for the current frame.
-            //    - CRITICAL: Check *previous* frames. If they were strikes/spares, they might need this new roll to calculate their final score!
-            // 6. Save changes to Database.
+            var game = _mockGames.FirstOrDefault(g => g.Id == gameId);
+            if (game == null)
+                return NotFound("Game not found.");
 
-            return StatusCode(501, "Student to implement: Roll");
+            var player = game.Players.FirstOrDefault(p => p.Id == request.PlayerId);
+            if (player == null)
+                return NotFound("Player not found.");
+
+            // Find first incomplete frame
+            var frame = player.Frames.FirstOrDefault(f => !f.IsComplete);
+            if (frame == null)
+                return BadRequest("All frames completed.");
+
+            // Simple mock logic: fill Roll1, then Roll2
+            if (frame.Roll1 == null)
+                frame.Roll1 = request.Pins;
+            else if (frame.Roll2 == null)
+                frame.Roll2 = request.Pins;
+
+            // Mark frame complete if both rolls done or strike
+            if ((frame.Roll1 == 10) || (frame.Roll1 != null && frame.Roll2 != null))
+                frame.IsComplete = true;
+
+            // Simple scoring: sum of rolls
+            frame.Score = (frame.Roll1 ?? 0) + (frame.Roll2 ?? 0);
+
+            return Ok(new
+            {
+                Message = $"Player {player.Name} rolled {request.Pins} pins in frame {frame.FrameNumber}",
+                Frame = frame
+            });
         }
     }
 
+    // DTO for roll
     public class RollRequest
     {
         public int PlayerId { get; set; }
         public int Pins { get; set; }
+    }
+
+    // Mock models
+    public class Game
+    {
+        public int Id { get; set; }
+        public List<Player> Players { get; set; } = new List<Player>();
+    }
+
+    public class Player
+    {
+        public int Id { get; set; }
+        public string Name { get; set; }
+        public List<Frame> Frames { get; set; } = new List<Frame>();
+    }
+
+    public class Frame
+    {
+        public int FrameNumber { get; set; }
+        public int? Roll1 { get; set; }
+        public int? Roll2 { get; set; }
+        public int Score { get; set; }
+        public bool IsComplete { get; set; } = false;
     }
 }

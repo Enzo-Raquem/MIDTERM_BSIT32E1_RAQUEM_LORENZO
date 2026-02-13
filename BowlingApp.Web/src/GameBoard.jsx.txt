@@ -1,0 +1,108 @@
+import React, { useState } from "react";
+import { createGame, getGame, rollBall } from "./api/gameService";
+
+export default function GameBoard() {
+  const [game, setGame] = useState(null);
+  const [playerNames, setPlayerNames] = useState(["", "", "", ""]);
+
+  // Start a new game
+  const startGame = async () => {
+    const names = playerNames.filter((name) => name.trim() !== "");
+    if (names.length === 0) return alert("Enter at least one player name");
+
+    const newGame = await createGame(names);
+    setGame(newGame);
+  };
+
+  // Handle rolling a score
+  const handleRoll = async (playerId) => {
+    const pins = prompt("Enter pins knocked down (0-10):");
+    const pinsNumber = parseInt(pins);
+    if (isNaN(pinsNumber) || pinsNumber < 0 || pinsNumber > 10) {
+      return alert("Invalid number of pins");
+    }
+
+    await rollBall(game.id, playerId, pinsNumber);
+    const updatedGame = await getGame(game.id);
+    setGame(updatedGame);
+  };
+
+  // Render game setup if no game yet
+  if (!game) {
+    return (
+      <div style={{ padding: "20px" }}>
+        <h2>Start Bowling Game</h2>
+        {playerNames.map((name, idx) => (
+          <input
+            key={idx}
+            type="text"
+            placeholder={`Player ${idx + 1}`}
+            value={playerNames[idx]}
+            onChange={(e) => {
+              const copy = [...playerNames];
+              copy[idx] = e.target.value;
+              setPlayerNames(copy);
+            }}
+            style={{ margin: "5px" }}
+          />
+        ))}
+        <br />
+        <button onClick={startGame}>Start Game</button>
+      </div>
+    );
+  }
+
+  // Render game scoreboard
+  return (
+    <div style={{ padding: "20px" }}>
+      <h2>Bowling Game</h2>
+      {game.players.map((player) => (
+        <div
+          key={player.id}
+          style={{
+            marginBottom: "20px",
+            padding: "10px",
+            border:
+              player.id === game.currentPlayerId ? "2px solid blue" : "1px solid gray",
+          }}
+        >
+          <h3>{player.name}</h3>
+          <div style={{ display: "flex" }}>
+            {player.frames.map((frame) => (
+              <div
+                key={frame.frameNumber}
+                style={{
+                  border: "1px solid black",
+                  padding: "5px",
+                  marginRight: "5px",
+                  backgroundColor:
+                    frame.frameNumber === game.currentFrame ? "yellow" : "white",
+                }}
+              >
+                <div>
+                  {frame.roll1 ?? "-"} | {frame.roll2 ?? "-"}
+                </div>
+                <div>Score: {frame.score ?? "-"}</div>
+              </div>
+            ))}
+            {/* Add empty frames if less than 10 */}
+            {Array.from({ length: 10 - player.frames.length }).map((_, idx) => (
+              <div
+                key={idx}
+                style={{
+                  border: "1px solid black",
+                  padding: "5px",
+                  marginRight: "5px",
+                  backgroundColor: "white",
+                }}
+              >
+                - | - <br /> Score: -
+              </div>
+            ))}
+          </div>
+          <button onClick={() => handleRoll(player.id)}>Roll</button>
+        </div>
+      ))}
+    </div>
+  );
+}
